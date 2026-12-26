@@ -175,6 +175,8 @@ export default function OfficePaymentsPage() {
             label="Amount (₹)"
             type="number"
             min="1"
+            max="99999999.99" // FIXED: match backend PaymentCreateIn.amount bound
+            step="0.01" // FIXED: allow at most 2 decimal places
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
@@ -190,6 +192,7 @@ export default function OfficePaymentsPage() {
           />
           <InputField
             label="Reference / receipt no."
+            maxLength={120} // FIXED: match backend PaymentCreateIn.reference max_length=120
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             placeholder="UPI-8821 or Receipt #12"

@@ -169,6 +169,8 @@ export default function OwnerSettingsPage() {
                     label="Extra lesson price (₹)"
                     type="number"
                     min="0"
+                    max="99999999.99" // FIXED: match backend SettingsPatch.extra_lesson_price bound
+                    step="0.01" // FIXED: allow at most 2 decimal places
                     value={settingsForm.extra_lesson_price}
                     onChange={(e) =>
                       setSettingsForm((p) => ({
@@ -196,6 +198,8 @@ export default function OwnerSettingsPage() {
                       label={`${c.name} (${formatCurrency(c.price)})`}
                       type="number"
                       min="0"
+                      max="99999999.99" // FIXED: match backend CoursePricePatch.price bound
+                      step="0.01" // FIXED: allow at most 2 decimal places
                       value={c.price}
                       onChange={(e) =>
                         setCoursePrices((prev) =>
@@ -288,12 +292,17 @@ export default function OwnerSettingsPage() {
         >
           <InputField
             label="Full name"
+            minLength={2} // FIXED: match backend InstructorCreate.name min_length=2
+            maxLength={120} // FIXED: match backend InstructorCreate.name max_length=120
             value={newInst.name}
             onChange={(e) => setNewInst((p) => ({ ...p, name: e.target.value }))}
             required
           />
           <InputField
             label="Mobile (10 digits)"
+            type="tel" // FIXED: mobile input semantics
+            maxLength={10} // FIXED: cap mobile length
+            pattern="[6-9][0-9]{9}" // FIXED: match backend Indian mobile validation
             value={newInst.mobile}
             onChange={(e) => setNewInst((p) => ({ ...p, mobile: e.target.value }))}
             required
@@ -333,6 +342,8 @@ export default function OwnerSettingsPage() {
         >
           <InputField
             label="Fleet code"
+            minLength={2} // FIXED: match backend VehicleCreate.code min_length=2
+            maxLength={40} // FIXED: match backend VehicleCreate.code max_length=40
             value={newVeh.code}
             placeholder="Car 13"
             onChange={(e) => setNewVeh((p) => ({ ...p, code: e.target.value }))}
@@ -340,6 +351,8 @@ export default function OwnerSettingsPage() {
           />
           <InputField
             label="Registration no."
+            minLength={4} // FIXED: match backend VehicleCreate.registration_no min_length=4
+            maxLength={40} // FIXED: match backend VehicleCreate.registration_no max_length=40
             value={newVeh.registration_no}
             placeholder="MH-12-FG-9913"
             onChange={(e) => setNewVeh((p) => ({ ...p, registration_no: e.target.value }))}
@@ -356,6 +369,7 @@ export default function OwnerSettingsPage() {
           />
           <InputField
             label="Model"
+            maxLength={120} // FIXED: match backend VehicleCreate.model max_length=120
             value={newVeh.model}
             onChange={(e) => setNewVeh((p) => ({ ...p, model: e.target.value }))}
           />

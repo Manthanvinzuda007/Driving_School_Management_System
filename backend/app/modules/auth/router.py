@@ -10,6 +10,7 @@ from app.core.security import (
     get_current_user,
     rate_limit_dependency,
     set_auth_cookies,
+    verify_csrf,  # FIXED: enforce CSRF token validation on refresh and logout
 )
 from app.modules.auth.models import User
 from app.modules.auth.schemas import LoginRequest
@@ -36,6 +37,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 
 @router.post("/refresh")
 def refresh(request: Request, db: Session = Depends(get_db)):
+    verify_csrf(request, force_on_refresh=True)  # FIXED: require CSRF token when refreshing via cookie
     raw_refresh = request.cookies.get(REFRESH_COOKIE)
     user, access_token, new_refresh, csrf_token = rotate_refresh_token(db, raw_refresh)
     user_out = build_user_out(db, user)
@@ -46,6 +48,7 @@ def refresh(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/logout")
 def logout(request: Request, db: Session = Depends(get_db)):
+    verify_csrf(request, force_on_refresh=True)  # FIXED: require CSRF token when logging out via cookie
     raw_refresh = request.cookies.get(REFRESH_COOKIE)
     revoke_refresh_token(db, raw_refresh)
     resp = ok_response({"logged_out": True})

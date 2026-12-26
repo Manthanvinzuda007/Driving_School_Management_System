@@ -6,7 +6,7 @@ from app.modules.learners.models import PreferredTime
 
 
 class LearnerPatch(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)  # FIXED: reject whitespace-only strings
 
     address: str | None = Field(default=None, min_length=4, max_length=300)
     landmark: str | None = Field(default=None, max_length=200)
@@ -18,7 +18,7 @@ class LearnerPatch(BaseModel):
 class SignatureIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    signature_data: str = Field(min_length=30)
+    signature_data: str = Field(min_length=30, max_length=7_000_000)  # FIXED: cap base64 signature payload size before decoding
 
 
 class DocumentOut(BaseModel):

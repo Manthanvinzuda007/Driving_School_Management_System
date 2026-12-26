@@ -113,6 +113,7 @@ export default function InstructorReportPage() {
             <textarea
               id="report-reason"
               rows={3}
+              maxLength={400} // FIXED: match backend BreakdownCreate/AbsenceCreate max_length=400
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder={

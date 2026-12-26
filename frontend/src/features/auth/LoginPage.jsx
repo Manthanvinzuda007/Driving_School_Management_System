@@ -55,7 +55,8 @@ export default function LoginPage() {
     const destination =
       redirectFrom &&
       typeof redirectFrom === 'string' &&
-      redirectFrom.startsWith(`/${loggedInUser.role}`)
+      (redirectFrom === `/${loggedInUser.role}` ||
+        redirectFrom.startsWith(`/${loggedInUser.role}/`)) // FIXED: require exact role path or trailing slash
         ? redirectFrom
         : fallback;
     navigate(destination, { replace: true });
