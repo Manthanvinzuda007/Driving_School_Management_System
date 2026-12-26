@@ -1,0 +1,86 @@
+:root {
+  --color-navy: #172b46;
+  --color-white: #ffffff;
+  --color-soft-grey: #f7f8fa;
+  --color-teal: #159d89;
+  --color-orange: #e98b45;
+  --color-dark-text: #263445;
+  --color-red: #d64545;
+  --color-amber: #e9a23b;
+  --color-border: #e6e9ef;
+
+  --color-muted: rgba(38, 52, 69, 0.72);
+  --color-muted-soft: rgba(38, 52, 69, 0.56);
+
+  --color-navy-16: rgba(23, 43, 70, 0.16);
+  --color-navy-12: rgba(23, 43, 70, 0.12);
+  --color-navy-08: rgba(23, 43, 70, 0.08);
+  --color-navy-04: rgba(23, 43, 70, 0.04);
+
+  --color-teal-32: rgba(21, 157, 137, 0.32);
+  --color-teal-16: rgba(21, 157, 137, 0.16);
+  --color-teal-08: rgba(21, 157, 137, 0.08);
+
+  --color-orange-32: rgba(233, 139, 69, 0.32);
+  --color-orange-16: rgba(233, 139, 69, 0.16);
+  --color-orange-08: rgba(233, 139, 69, 0.08);
+
+  --color-amber-32: rgba(233, 162, 59, 0.32);
+  --color-amber-16: rgba(233, 162, 59, 0.16);
+
+  --color-red-32: rgba(214, 69, 69, 0.32);
+  --color-red-12: rgba(214, 69, 69, 0.12);
+
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-blur: 14px;
+  --glass-border: rgba(230, 233, 239, 0.85);
+  --glass-shadow: 0 12px 32px rgba(23, 43, 70, 0.1);
+
+  --card-shadow: 0 2px 12px rgba(23, 43, 70, 0.05);
+  --card-shadow-hover: 0 6px 20px rgba(23, 43, 70, 0.08);
+
+  --radius-input: 10px;
+  --radius-card: 16px;
+  --radius-hero: 24px;
+  --radius-chip: 999px;
+
+  --font-display: 'Sora', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+  --text-13: 13px;
+  --text-15: 15px;
+  --text-17: 17px;
+  --text-22: 22px;
+  --text-30: 30px;
+  --text-44: 44px;
+  --text-60: 60px;
+  --text-hero-mobile: 36px;
+
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --space-64: 64px;
+
+  --touch-target: 44px;
+
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-slow: 250ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --bp-mobile: 360px;
+  --bp-tablet: 768px;
+  --bp-desktop: 1280px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+  }
+}

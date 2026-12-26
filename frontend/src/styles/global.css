@@ -1,0 +1,219 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@theme inline {
+  --color-navy: var(--color-navy);
+  --color-surface: var(--color-white);
+  --color-canvas: var(--color-soft-grey);
+  --color-teal: var(--color-teal);
+  --color-orange: var(--color-orange);
+  --color-body: var(--color-dark-text);
+  --color-danger: var(--color-red);
+  --color-warning: var(--color-amber);
+  --color-border: var(--color-border);
+
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+
+  --breakpoint-xs: 360px;
+  --breakpoint-md: 768px;
+  --breakpoint-xl: 1280px;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--color-dark-text);
+    background-color: var(--color-soft-grey);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-soft-grey);
+    color: var(--color-dark-text);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+    color: var(--color-navy);
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: var(--color-navy);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 2px;
+  }
+}
+
+.fg-font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.fg-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.fg-hero-title {
+  font-family: var(--font-display);
+  font-size: var(--text-hero-mobile);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+@media (min-width: 768px) {
+  .fg-hero-title {
+    font-size: var(--text-60);
+    line-height: 1.04;
+  }
+}
+
+@layer components {
+  .fg-card {
+    background-color: var(--color-white);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--card-shadow);
+  }
+
+  .fg-hero-panel {
+    background-color: var(--color-white);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-hero);
+    box-shadow: var(--card-shadow);
+  }
+
+  .fg-glass-bar {
+    background-color: var(--glass-bg);
+    border-color: var(--glass-border);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+  }
+
+  .fg-glass-float {
+    background-color: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+  }
+
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .fg-glass-bar,
+    .fg-glass-float {
+      background-color: var(--color-white);
+    }
+  }
+}
+
+.fg-lane-line {
+  border-top: 2px dashed rgba(23, 43, 70, 0.22);
+}
+
+.fg-lane-line-vertical {
+  border-left: 2px dashed rgba(23, 43, 70, 0.22);
+}
+
+.fg-transition {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-duration: var(--motion-base);
+  transition-timing-function: var(--motion-ease);
+}
+
+.fg-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-navy-04) 25%,
+    var(--color-navy-08) 50%,
+    var(--color-navy-04) 75%
+  );
+  background-size: 200% 100%;
+  animation: fg-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes fg-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.fg-spin {
+  animation: fg-spin 700ms linear infinite;
+}
+
+@keyframes fg-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fg-fade-in {
+  animation: fg-fade-in var(--motion-base) var(--motion-ease) both;
+}
+
+@keyframes fg-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-transition,
+  .fg-fade-in,
+  .fg-shimmer,
+  .fg-spin {
+    transition: none;
+    animation: none;
+  }
+}
+
+.fg-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

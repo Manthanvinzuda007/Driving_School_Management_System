@@ -1,0 +1,16 @@
+export const SCHOOL_CONFIG = {
+  brandName: 'FirstGear',
+  legalName: 'FirstGear Driving School',
+  city: 'Pune',
+  hoursLabel: '6:00 AM to 8:00 PM',
+  hoursShort: '6 AM – 8 PM',
+  daysOpen: 'Monday to Sunday',
+  isPlaceholderContact: true,
+  phonePlaceholder: '+91 20 0000 0000',
+  mobilePlaceholder: '+91 90000 00000',
+  emailPlaceholder: 'desk@firstgear-pune.example',
+  addressPlaceholder: 'Lane 4, Near Karve Statue, Kothrud, Pune 411038',
+  serviceAreas: ['Kothrud', 'Baner', 'Hadapsar'],
+  fleetSummary: '12 dual-control cars · 6 scooters · 10 instructors',
+  cancelWindowHours: 3,
+};
