@@ -22,7 +22,7 @@ def get_dashboard_route(
 @router.get("/dashboard/export", dependencies=[Depends(require_roles("owner"))])
 def get_dashboard_export_route(
     format: str = Query(default="xlsx", pattern="^(xlsx|pdf|csv)$"),
-    period: str = Query(default="month"),
+    period: str = Query(default="month", pattern="^(today|week|month)$"),  # FIXED: constrain period to prevent Content-Disposition filename injection
     db: Session = Depends(get_db),
 ):
     content, media_type, filename = export_owner_dashboard(db, format, period)

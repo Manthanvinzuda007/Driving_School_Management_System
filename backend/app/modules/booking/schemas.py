@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime  # FIXED: validate dateKey as date type
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -31,10 +31,10 @@ class LessonRescheduleIn(BaseModel):
     instructor_id: int | None = None
     vehicle_id: int | None = None
     pickup: bool | None = None
-    targetHour: int | None = None
+    targetHour: int | None = Field(default=None, ge=0, le=23)  # FIXED: bound hour to valid 0-23 range
     targetRowId: int | None = None
-    groupBy: str | None = None
-    dateKey: str | None = None
+    groupBy: str | None = Field(default=None, pattern="^(instructor|vehicle)$")  # FIXED: constrain groupBy values
+    dateKey: date | None = None  # FIXED: validate dateKey format via Pydantic (returns 422 instead of 500)
 
     @field_validator("start")
     @classmethod
@@ -65,7 +65,7 @@ class LessonCompleteIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     state: LessonStatus = LessonStatus.DONE
-    skills: list[SkillRatingItemIn] | None = None
+    skills: list[SkillRatingItemIn] | None = Field(default=None, max_length=20)  # FIXED: bound skills list to prevent DB query amplification
     note: str = Field(default="", max_length=600)
 
     @field_validator("state")

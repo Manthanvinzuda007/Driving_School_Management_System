@@ -45,16 +45,24 @@ def report_absence(
     reason: str,
 ) -> dict:
     today_ist = datetime.now(IST).date()
-    target_inst = None
-    if instructor_id:
-        target_inst = db.get(Instructor, instructor_id)
-    elif current_user.role == "instructor":
-        target_inst = db.scalar(select(Instructor).where(Instructor.user_id == current_user.id))
+    if current_user.role == "instructor":  # FIXED: prevent instructor from filing absence for another instructor
+        own_inst = db.scalar(select(Instructor).where(Instructor.user_id == current_user.id))
+        if not own_inst or (instructor_id is not None and instructor_id != own_inst.id):
+            raise AppError(
+                "FORBIDDEN", "Cannot record absence for another instructor.", status.HTTP_403_FORBIDDEN
+            )
+        target_inst = own_inst
+    else:
+        target_inst = db.get(Instructor, instructor_id) if instructor_id else None
     if not target_inst:
         raise AppError("NOT_FOUND", "Instructor not found.", status.HTTP_404_NOT_FOUND)
 
     start_d = from_date or today_ist
     end_d = to_date or start_d
+    if end_d < start_d:  # FIXED: reject inverted absence date range
+        raise AppError(
+            "VALIDATION", "to_date cannot be earlier than from_date.", status.HTTP_422_UNPROCESSABLE_ENTITY
+        )
     absence = Absence(
         instructor_id=target_inst.id,
         from_date=start_d,

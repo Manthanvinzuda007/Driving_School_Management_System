@@ -10,6 +10,7 @@ from app.core.security import (
     create_access_token,
     generate_csrf_token,
     generate_refresh_token,
+    hash_password,  # FIXED: create dummy Argon2 hash to reduce user-enumeration timing difference
     hash_token,
     verify_password,
 )
@@ -36,10 +37,20 @@ def build_user_out(db: Session, user: User) -> UserOut:
     )
 
 
+_DUMMY_PASSWORD_HASH = hash_password("timing-mitigation-dummy-secret")  # FIXED: dummy hash for constant-work failed logins
+
+
 def authenticate_user(db: Session, identifier: str, password: str) -> tuple[User, str, str, str]:
     normalized = identifier.strip().lower()
     user = db.scalar(select(User).where((User.mobile == normalized) | (User.email == normalized)))
-    if not user or not user.is_active or not verify_password(password, user.password_hash):
+    if not user or not user.is_active:
+        verify_password(password, _DUMMY_PASSWORD_HASH)  # FIXED: run Argon2 even when user is missing/inactive
+        raise AppError(
+            "AUTH_REQUIRED",
+            "Invalid mobile/email or password.",
+            status.HTTP_401_UNAUTHORIZED,
+        )
+    if not verify_password(password, user.password_hash):
         raise AppError(
             "AUTH_REQUIRED",
             "Invalid mobile/email or password.",

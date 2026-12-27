@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchFines, recordFine, traceFineDriver } from '../../api/officeApi';
+import {
+  fetchFines,
+  isValidFineDateKey, // FIXED: validate offence date before trace/save
+  isValidFineHour, // FIXED: validate offence hour before trace/save
+  recordFine,
+  traceFineDriver,
+} from '../../api/officeApi';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ErrorState } from '../../components/ErrorState';
@@ -28,7 +34,24 @@ export default function OfficeFinesPage() {
   const [hour, setHour] = useState('7');
   const [amount, setAmount] = useState('500');
   const [reason, setReason] = useState('');
+  const [dateError, setDateError] = useState(''); // FIXED: inline error message for invalid date/time
   const [traceResult, setTraceResult] = useState(null);
+  const todayKey = toIstDateKey(); // FIXED: reuse today IST date for max attribute and validation
+
+  const validateDateAndTime = () => { // FIXED: reject empty, 00/00/0000, impossible, or future dates
+    if (!isValidFineDateKey(dateKey)) {
+      const msg = 'Enter a valid offence date between 2000-01-01 and today.';
+      setDateError(msg);
+      showToast(msg, 'error');
+      return false;
+    }
+    if (!isValidFineHour(hour)) {
+      showToast('Select a valid hour (IST).', 'error');
+      return false;
+    }
+    setDateError('');
+    return true;
+  };
 
   const finesQuery = useQuery({
     queryKey: ['office', 'fines'],
@@ -72,6 +95,9 @@ export default function OfficeFinesPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (!validateDateAndTime()) { // FIXED: block submit on invalid date/time
+                return;
+              }
               saveMutation.mutate();
             }}
             className="grid grid-cols-1 gap-4 md:grid-cols-3"
@@ -89,8 +115,15 @@ export default function OfficeFinesPage() {
             <InputField
               label="Offence date"
               type="date"
+              min="2000-01-01" // FIXED: prevent 0000/0001 placeholder dates
+              max={todayKey} // FIXED: prevent future offence dates
+              required // FIXED: disallow blank/incomplete date input
+              error={dateError} // FIXED: display inline validation error
               value={dateKey}
-              onChange={(e) => setDateKey(e.target.value)}
+              onChange={(e) => {
+                setDateKey(e.target.value);
+                setDateError(''); // FIXED: clear error as user edits
+              }}
             />
             <SelectField
               label="Hour (IST)"
@@ -105,12 +138,15 @@ export default function OfficeFinesPage() {
               label="Fine amount (₹)"
               type="number"
               min="1"
+              max="99999999.99" // FIXED: match backend FineCreateIn.amount bound
+              step="0.01" // FIXED: allow at most 2 decimal places
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               required
             />
             <InputField
               label="Reason / junction"
+              maxLength={300} // FIXED: match backend FineCreateIn.reason max_length=300
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Stop-line violation at Nal Stop"
@@ -118,9 +154,15 @@ export default function OfficeFinesPage() {
             />
             <div className="flex flex-wrap gap-2 md:col-span-3">
               <Button
+                type="button" // FIXED: ensure button does not trigger form submit
                 variant="secondary"
                 loading={traceMutation.isPending}
-                onClick={() => traceMutation.mutate()}
+                onClick={() => {
+                  if (!validateDateAndTime()) { // FIXED: validate date/time before Find driver call
+                    return;
+                  }
+                  traceMutation.mutate();
+                }}
               >
                 Find driver
               </Button>

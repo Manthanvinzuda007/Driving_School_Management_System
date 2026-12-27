@@ -149,7 +149,11 @@ def list_learners(
 
     q = search.strip()
     if q:
-        stmt = stmt.where((User.name.ilike(f"%{q}%")) | (User.mobile.ilike(f"%{q}%")))
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")  # FIXED: escape SQL LIKE wildcards
+        pattern = f"%{escaped}%"  # FIXED: match literal search text safely
+        stmt = stmt.where(
+            (User.name.ilike(pattern, escape="\\")) | (User.mobile.ilike(pattern, escape="\\"))  # FIXED: apply escape clause
+        )
 
     all_matching = db.scalars(stmt.order_by(Learner.id.asc())).unique().all()
     total = len(all_matching)
@@ -378,7 +382,10 @@ def read_learner_document_bytes(
     if not doc:
         raise AppError("NOT_FOUND", "Document not found.", status.HTTP_404_NOT_FOUND)
     settings = get_settings()
-    file_path = settings.upload_path / "documents" / doc.file_key
+    base_dir = (settings.upload_path / "documents").resolve()  # FIXED: resolve upload directory for confinement check
+    file_path = (base_dir / doc.file_key).resolve()  # FIXED: normalize path before reading
+    if not file_path.is_relative_to(base_dir):  # FIXED: block path traversal outside documents directory
+        raise AppError("FORBIDDEN", "Invalid document path.", status.HTTP_403_FORBIDDEN)
     if not file_path.exists():
         raise AppError(
             "NOT_FOUND", "Uploaded file not found on storage.", status.HTTP_404_NOT_FOUND

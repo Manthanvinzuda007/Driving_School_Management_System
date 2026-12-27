@@ -61,18 +61,14 @@ def post_lead(payload: LeadCreate, db: Session = Depends(get_db)):
 def patch_lead_body(payload: LeadPatch, db: Session = Depends(get_db)):
     if not payload.id:
         raise AppError("VALIDATION", "Lead id is required.", status.HTTP_422_UNPROCESSABLE_ENTITY)
-    updates = (
-        payload.patch if isinstance(payload.patch, dict) else payload.model_dump(exclude_none=True)
-    )
+    updates = payload.model_dump(exclude={"id"}, exclude_none=True)  # FIXED: only use validated LeadPatch fields
     lead = update_lead(db, payload.id, updates)
     return ok_response({"lead": lead.model_dump()})
 
 
 @router.patch("/leads/{lead_id}", dependencies=[Depends(require_roles("office", "owner"))])
 def patch_lead_by_id(lead_id: int, payload: LeadPatch, db: Session = Depends(get_db)):
-    updates = (
-        payload.patch if isinstance(payload.patch, dict) else payload.model_dump(exclude_none=True)
-    )
+    updates = payload.model_dump(exclude={"id"}, exclude_none=True)  # FIXED: only use validated LeadPatch fields
     lead = update_lead(db, lead_id, updates)
     return ok_response({"lead": lead.model_dump()})
 

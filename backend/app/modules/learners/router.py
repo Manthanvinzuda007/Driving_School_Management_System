@@ -1,13 +1,16 @@
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+import re  # FIXED: sanitize download filename for Content-Disposition header
+
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status  # FIXED: import status for upload size error
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.errors import ok_response
+from app.core.errors import AppError, ok_response  # FIXED: raise AppError when upload exceeds size limit
 from app.core.pagination import PaginationParams, get_pagination
 from app.core.security import get_current_user
 from app.modules.auth.models import User
 from app.modules.learners.schemas import LearnerPatch, SignatureIn
 from app.modules.learners.service import (
+    MAX_UPLOAD_BYTES,  # FIXED: reuse upload limit constant while streaming
     get_learner_detail,
     list_learners,
     read_learner_document_bytes,
@@ -17,6 +20,11 @@ from app.modules.learners.service import (
 )
 
 router = APIRouter(tags=["learners"])
+
+
+def _safe_filename(name: str, fallback: str = "document") -> str:  # FIXED: strip header-injection chars from filenames
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._")
+    return cleaned[:100] or fallback
 
 
 @router.get("/learners")
@@ -53,12 +61,21 @@ def patch_learner(
 @router.post("/learners/{learner_id}/documents")
 async def upload_document(
     learner_id: int,
-    type: str = Form(default="Identity Proof"),
+    type: str = Form(default="Identity Proof", min_length=2, max_length=60),  # FIXED: bound form field length
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    raw_bytes = await file.read()
+    chunks = bytearray()  # FIXED: stream upload in chunks instead of unbounded file.read()
+    while chunk := await file.read(64 * 1024):
+        chunks.extend(chunk)
+        if len(chunks) > MAX_UPLOAD_BYTES:  # FIXED: reject oversized files before buffering into memory
+            raise AppError(
+                "VALIDATION",
+                "File must be non-empty and at most 5 MB.",
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+    raw_bytes = bytes(chunks)
     return ok_response(
         save_learner_document(
             db,
@@ -79,10 +96,14 @@ def get_document_file(
     db: Session = Depends(get_db),
 ):
     raw, media_type, filename = read_learner_document_bytes(db, current_user, learner_id, doc_id)
+    download_name = _safe_filename(filename)  # FIXED: sanitize filename to prevent header injection
     return Response(
         content=raw,
         media_type=media_type,
-        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{download_name}"',  # FIXED: force attachment with safe filename
+            "X-Content-Type-Options": "nosniff",  # FIXED: prevent MIME-type sniffing
+        },
     )
 
 

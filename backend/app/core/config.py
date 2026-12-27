@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from pydantic import model_validator  # FIXED: validate production secrets at startup
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -29,6 +30,17 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="after")  # FIXED: block insecure default secrets in production
+    def check_production_secrets(self) -> "Settings":
+        if self.app_env.lower() == "production":
+            if self.secret_key in ("dev-insecure-secret-change-me", "change-this-to-a-long-random-secret-in-production"):
+                raise ValueError("SECRET_KEY must be set to a strong random value in production.")
+            if self.webhook_secret == "firstgear-webhook-secret-dev":
+                raise ValueError("WEBHOOK_SECRET must be set to a strong random value in production.")
+            if not self.cookie_secure:
+                raise ValueError("COOKIE_SECURE must be true in production.")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
