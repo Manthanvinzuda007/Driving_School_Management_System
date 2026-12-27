@@ -112,15 +112,12 @@ export default function OfficeFleetPage() {
             label="Cost (₹)"
             type="number"
             min="0"
-            max="99999999.99" // FIXED: match backend VehicleLogIn.amount bound
-            step="0.01" // FIXED: allow at most 2 decimal places
             value={logForm.amount}
             onChange={(e) => setLogForm((p) => ({ ...p, amount: e.target.value }))}
             required
           />
           <InputField
             label="Note"
-            maxLength={300} // FIXED: match backend VehicleLogIn.note max_length=300
             value={logForm.note}
             onChange={(e) => setLogForm((p) => ({ ...p, note: e.target.value }))}
             placeholder="Replaced clutch cable & test drive OK"

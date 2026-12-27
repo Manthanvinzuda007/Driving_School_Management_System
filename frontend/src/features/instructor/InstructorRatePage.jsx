@@ -9,7 +9,6 @@ import { Skeleton } from '../../components/Skeleton';
 import { SkillRater } from '../../components/SkillRater';
 import { Toast } from '../../components/Toast';
 import { useToast } from '../../hooks/useToast';
-import { useAuth } from '../../hooks/useAuth'; // FIXED: scope rating drafts per logged-in user
 import { InstructorLayout } from '../../layouts/InstructorLayout';
 import { formatDate, formatTime } from '../../utils/format';
 
@@ -17,9 +16,8 @@ export default function InstructorRatePage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user } = useAuth(); // FIXED: scope draft key by instructor user id on shared devices
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
-  const draftKey = `fg_rating_draft_${user?.id ?? 'anon'}_${id}`; // FIXED: isolate localStorage drafts per user
+  const draftKey = `fg_rating_draft_${id}`;
 
   const lessonQuery = useQuery({
     queryKey: ['instructor', 'lesson', id],
@@ -128,7 +126,6 @@ export default function InstructorRatePage() {
             <textarea
               id="lesson-note"
               rows={3}
-              maxLength={600} // FIXED: match backend LessonCompleteIn.note max_length=600
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Example: Good clutch balance; practice hill hold twice more."

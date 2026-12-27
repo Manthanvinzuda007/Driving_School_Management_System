@@ -108,7 +108,6 @@ export default function OfficeLicencePage() {
             />
             <InputField
               label="LL number"
-              maxLength={40} // FIXED: match backend LicenceCasePatch.ll_number max_length=40
               value={formState.ll_number}
               onChange={(e) => setFormState((p) => ({ ...p, ll_number: e.target.value }))}
               placeholder="MH12-2026-LL-0001"

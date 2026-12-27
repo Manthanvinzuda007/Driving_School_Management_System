@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { isMockMode } from '../../api/client';
-import { fetchOwnerDashboard, getDashboardExportUrl } from '../../api/ownerApi';
+import { downloadApiFile, isMockMode } from '../../api/client';
+import { fetchOwnerDashboard } from '../../api/ownerApi';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { ErrorState } from '../../components/ErrorState';
@@ -23,6 +23,7 @@ const PERIODS = [
 
 export default function OwnerDashboardPage() {
   const [period, setPeriod] = useState('month');
+  const [exporting, setExporting] = useState(false);
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
 
   const query = useQuery({
@@ -30,23 +31,23 @@ export default function OwnerDashboardPage() {
     queryFn: () => fetchOwnerDashboard(period),
   });
 
-  const handleExport = (fmt) => {
+  const handleExportPdf = async () => {
     if (isMockMode()) {
-      const rows = (query.data?.income_by_course ?? [])
-        .map((r) => `${r.name},${r.income}`)
-        .join('\n');
-      const blob = new Blob([`Course,Income\n${rows}`], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `firstgear_${period}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('CSV exported (mock mode).', 'success');
+      showToast('Available after backend is connected.', 'info');
       return;
     }
-    window.open(getDashboardExportUrl(fmt, period), '_blank', 'noopener');
-    showToast(`Exporting ${fmt.toUpperCase()} report...`, 'info');
+    setExporting(true);
+    try {
+      await downloadApiFile(
+        `/dashboard/export?format=pdf&period=${period}`,
+        `firstgear_${period}_report.pdf`,
+      );
+      showToast('PDF report downloaded.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not export PDF.', 'error');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -84,11 +85,8 @@ export default function OwnerDashboardPage() {
                 </button>
               ))}
             </div>
-            <Button variant="secondary" icon="download" onClick={() => handleExport('pdf')}>
+            <Button variant="primary" icon="download" loading={exporting} onClick={handleExportPdf}>
               Export PDF
-            </Button>
-            <Button variant="primary" icon="download" onClick={() => handleExport('xlsx')}>
-              Export Excel
             </Button>
           </div>
         </div>

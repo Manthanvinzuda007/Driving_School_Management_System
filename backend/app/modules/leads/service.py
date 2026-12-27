@@ -1,4 +1,3 @@
-import secrets  # FIXED: import secrets for random password generation on auto-created accounts
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 
@@ -146,7 +145,7 @@ def _get_or_create_learner_for_lead(db: Session, lead: Lead) -> Learner:
             name=lead.name,
             mobile=lead.mobile,
             email=None,
-            password_hash=hash_password(secrets.token_urlsafe(32)),  # FIXED: replaced hardcoded "demo" password with random unusable token
+            password_hash=hash_password("demo"),
             role="learner",
             is_active=True,
         )

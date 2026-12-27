@@ -23,7 +23,6 @@ REFRESH_COOKIE = "fg_refresh_token"
 CSRF_COOKIE = "fg_csrf_token"
 
 _RATE_WINDOWS: dict[str, deque[float]] = defaultdict(deque)
-_MAX_RATE_KEYS = 10_000  # FIXED: bound in-memory rate-limit key map to prevent unbounded memory growth
 
 
 def clear_rate_limits() -> None:
@@ -32,12 +31,8 @@ def clear_rate_limits() -> None:
 
 def enforce_rate_limit(key: str, limit: int = 20, window_seconds: int = 60) -> None:
     now = time.monotonic()
-    cutoff = now - window_seconds
-    if len(_RATE_WINDOWS) >= _MAX_RATE_KEYS and key not in _RATE_WINDOWS:  # FIXED: prune stale IP buckets when map grows large
-        stale_keys = [k for k, dq in _RATE_WINDOWS.items() if not dq or dq[-1] < cutoff]
-        for k in stale_keys:
-            _RATE_WINDOWS.pop(k, None)
     bucket = _RATE_WINDOWS[key]
+    cutoff = now - window_seconds
     while bucket and bucket[0] < cutoff:
         bucket.popleft()
     if len(bucket) >= limit:
@@ -159,12 +154,10 @@ def clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
-def verify_csrf(request: Request, force_on_refresh: bool = False) -> None:  # FIXED: support CSRF check on cookie refresh/logout
+def verify_csrf(request: Request) -> None:
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return
-    has_cookie_auth = bool(request.cookies.get(ACCESS_COOKIE)) or (  # FIXED: check refresh cookie when access cookie has expired
-        force_on_refresh and bool(request.cookies.get(REFRESH_COOKIE))
-    )
+    has_cookie_auth = bool(request.cookies.get(ACCESS_COOKIE))
     if not has_cookie_auth:
         return
     cookie_csrf = request.cookies.get(CSRF_COOKIE)

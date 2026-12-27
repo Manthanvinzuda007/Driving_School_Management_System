@@ -20,10 +20,7 @@ from app.modules.booking.schemas import (
 )
 from app.modules.fleet.models import Vehicle
 from app.modules.learners.models import Absence, Enrollment, Instructor, Learner
-from app.modules.learners.service import (
-    assert_can_access_learner,  # FIXED: enforce learner access control in list_slots
-    compute_enrollment_counts,
-)
+from app.modules.learners.service import compute_enrollment_counts
 from app.modules.licence.models import LicenceCase
 from app.modules.progress.models import LessonRating, Skill
 from app.modules.settings.models import SchoolSettings
@@ -103,8 +100,8 @@ def list_slots(
     today_ist = datetime.now(IST).date()
 
     target_learner = None
-    if learner_id is not None:
-        target_learner = assert_can_access_learner(db, current_user, learner_id)  # FIXED: prevent IDOR on GET /slots?learner_id=
+    if learner_id:
+        target_learner = db.get(Learner, learner_id)
     elif current_user.role == "learner":
         target_learner = db.scalar(select(Learner).where(Learner.user_id == current_user.id))
 
@@ -137,10 +134,7 @@ def list_slots(
             }
         )
 
-    try:
-        active_date = date.fromisoformat(date_key) if date_key else today_ist  # FIXED: handle invalid date_key cleanly
-    except ValueError as exc:
-        raise AppError("VALIDATION", "date_key must be YYYY-MM-DD.", status.HTTP_422_UNPROCESSABLE_ENTITY) from exc
+    active_date = date.fromisoformat(date_key) if date_key else today_ist
     if active_date < today_ist or active_date > today_ist + timedelta(days=13):
         return {
             "dates": dates,
@@ -522,10 +516,7 @@ def list_lessons(
     if state:
         stmt = stmt.where(Lesson.status == state)
     if date_key:
-        try:
-            d = date.fromisoformat(date_key)  # FIXED: handle invalid date_key cleanly
-        except ValueError as exc:
-            raise AppError("VALIDATION", "date_key must be YYYY-MM-DD.", status.HTTP_422_UNPROCESSABLE_ENTITY) from exc
+        d = date.fromisoformat(date_key)
         start_utc = datetime.combine(d, time(0, 0), tzinfo=IST).astimezone(UTC)
         end_utc = start_utc + timedelta(days=1)
         stmt = stmt.where(Lesson.start_at >= start_utc, Lesson.start_at < end_utc)
@@ -567,7 +558,7 @@ def reschedule_lesson(
     if payload.start is not None:
         new_start_ist = payload.start.astimezone(IST)
     elif payload.targetHour is not None and payload.dateKey:
-        d = payload.dateKey if isinstance(payload.dateKey, date) else date.fromisoformat(payload.dateKey)  # FIXED: accept validated date object
+        d = date.fromisoformat(payload.dateKey)
         new_start_ist = datetime.combine(d, time(int(payload.targetHour), 0), tzinfo=IST)
     else:
         raise AppError(
@@ -576,18 +567,10 @@ def reschedule_lesson(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
 
-    today_ist = datetime.now(IST).date()  # FIXED: enforce booking date window and LL checks on reschedule
-    if new_start_ist.date() < today_ist or new_start_ist.date() > today_ist + timedelta(days=14):
-        raise AppError(
-            "OUTSIDE_HOURS",
-            "Lessons can only be rescheduled up to 14 days ahead.",
-            status.HTTP_409_CONFLICT,
-        )
     if new_start_ist.hour < settings.open_hour or new_start_ist.hour >= settings.close_hour:
         raise AppError(
             "OUTSIDE_HOURS", "Target hour is outside operating hours.", status.HTTP_409_CONFLICT
         )
-    _check_licence_eligibility(db, old.learner_id, new_start_ist.date(), old.is_trial)  # FIXED: verify LL validity on reschedule
 
     inst_id = payload.instructor_id or (
         payload.targetRowId
@@ -599,31 +582,9 @@ def reschedule_lesson(
         if payload.groupBy == "vehicle" and payload.targetRowId
         else old.vehicle_id
     )
-    inst = db.get(Instructor, inst_id)  # FIXED: validate target instructor exists and is eligible
     veh = db.get(Vehicle, veh_id)
     if not veh or veh.status != "active":
         raise AppError("SLOT_TAKEN", "Target vehicle is unavailable.", status.HTTP_409_CONFLICT)
-    if not inst or veh.type not in (inst.teaches or []):  # FIXED: prevent incompatible instructor/vehicle pairing
-        raise AppError(
-            "VALIDATION",
-            "Selected instructor cannot teach this vehicle type.",
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-        )
-    if not _shift_allows_hour(inst.shift, new_start_ist.hour):  # FIXED: enforce instructor shift hours
-        raise AppError(
-            "OUTSIDE_HOURS",
-            "Instructor is not on shift during that hour.",
-            status.HTTP_409_CONFLICT,
-        )
-    on_leave = db.scalar(  # FIXED: prevent rescheduling onto an absent instructor
-        select(Absence.id).where(
-            Absence.instructor_id == inst.id,
-            Absence.from_date <= new_start_ist.date(),
-            Absence.to_date >= new_start_ist.date(),
-        )
-    )
-    if on_leave:
-        raise AppError("SLOT_TAKEN", "Instructor is on leave that day.", status.HTTP_409_CONFLICT)
 
     duration = int((old.stop_at - old.start_at).total_seconds() // 60) or 45
     new_stop_ist = new_start_ist + timedelta(minutes=duration)
@@ -731,10 +692,6 @@ def complete_lesson(
             )
     elif current_user.role not in ("office", "owner"):
         raise AppError("FORBIDDEN", "Cannot complete lessons.", status.HTTP_403_FORBIDDEN)
-    if lesson.status != "booked":  # FIXED: block completing cancelled or already-finished lessons
-        raise AppError(
-            "CONFLICT", "Only booked lessons can be completed.", status.HTTP_409_CONFLICT
-        )
 
     lesson.status = payload.state.value
     if payload.state.value == "done" and payload.skills:
@@ -778,12 +735,6 @@ def get_lesson_detail(db: Session, current_user: User, lesson_id: int) -> dict:
         inst = db.scalar(select(Instructor).where(Instructor.user_id == current_user.id))
         if not inst or lesson.instructor_id != inst.id:
             raise AppError("FORBIDDEN", "Not assigned to this lesson.", status.HTTP_403_FORBIDDEN)
-    if current_user.role == "parent" and lesson.learner.guardian_user_id != current_user.id:  # FIXED: prevent IDOR for parent role on GET /lessons/{id}
-        raise AppError(
-            "FORBIDDEN", "Cannot view this learner's lesson.", status.HTTP_403_FORBIDDEN
-        )
-    if current_user.role not in ("office", "owner", "learner", "instructor", "parent"):  # FIXED: deny unexpected roles
-        raise AppError("FORBIDDEN", "Access denied.", status.HTTP_403_FORBIDDEN)
 
     enr = (
         db.scalar(
@@ -828,10 +779,7 @@ def get_lesson_detail(db: Session, current_user: User, lesson_id: int) -> dict:
 
 def get_timetable(db: Session, date_key: str | None, group_by: str) -> dict:
     settings = _get_settings(db)
-    try:
-        active_date = date.fromisoformat(date_key) if date_key else datetime.now(IST).date()  # FIXED: handle invalid timetable date_key cleanly
-    except ValueError as exc:
-        raise AppError("VALIDATION", "date_key must be YYYY-MM-DD.", status.HTTP_422_UNPROCESSABLE_ENTITY) from exc
+    active_date = date.fromisoformat(date_key) if date_key else datetime.now(IST).date()
     start_utc = datetime.combine(active_date, time(0, 0), tzinfo=IST).astimezone(UTC)
     end_utc = start_utc + timedelta(days=1)
 

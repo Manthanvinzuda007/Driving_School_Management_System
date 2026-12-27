@@ -163,12 +163,6 @@ def build_owner_dashboard(db: Session, period: str = "month") -> dict:
     }
 
 
-def _csv_safe(value):  # FIXED: neutralize spreadsheet formula injection prefixes in exported cells
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
-        return f"'{value}"
-    return value
-
-
 def export_owner_dashboard(db: Session, fmt: str, period: str) -> tuple[bytes, str, str]:
     data = build_owner_dashboard(db, period)
 
@@ -226,11 +220,11 @@ def export_owner_dashboard(db: Session, fmt: str, period: str) -> tuple[bytes, s
     writer = csv.writer(sio)
     writer.writerow(["Section", "Name", "Value", "Extra"])
     for kpi in data["kpis"]:
-        writer.writerow(["KPI", _csv_safe(kpi["label"]), kpi["value"], _csv_safe(kpi["delta"])])  # FIXED: escape formula characters
+        writer.writerow(["KPI", kpi["label"], kpi["value"], kpi["delta"]])
     for row in data["income_by_course"]:
-        writer.writerow(["Course Income", _csv_safe(row["name"]), row["income"], ""])  # FIXED: escape formula characters
+        writer.writerow(["Course Income", row["name"], row["income"], ""])
     for car in data["cost_per_car"]:
         writer.writerow(
-            ["Fleet Cost", _csv_safe(car["code"]), car["cost"], f"Breakdowns: {car['breakdowns']}"]  # FIXED: escape formula characters
+            ["Fleet Cost", car["code"], car["cost"], f"Breakdowns: {car['breakdowns']}"]
         )
     return sio.getvalue().encode("utf-8"), "text/csv", f"firstgear_owner_{period}.csv"

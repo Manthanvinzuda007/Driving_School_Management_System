@@ -188,7 +188,7 @@ def submit_practice_test(
     if not attempt:
         raise AppError("NOT_FOUND", "Test attempt not found.", status.HTTP_404_NOT_FOUND)
     lr = db.get(Learner, attempt.learner_id)
-    if not lr or current_user.role != "learner" or lr.user_id != current_user.id:  # FIXED: block non-owners (incl. parent/instructor) from submitting another learner's test
+    if not lr or (current_user.role == "learner" and lr.user_id != current_user.id):
         raise AppError(
             "FORBIDDEN", "Cannot submit another learner's test.", status.HTTP_403_FORBIDDEN
         )

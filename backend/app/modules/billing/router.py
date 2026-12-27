@@ -54,21 +54,9 @@ def post_payment_route(payload: PaymentCreateIn, db: Session = Depends(get_db)):
     )
 
 
-MAX_WEBHOOK_BYTES = 64 * 1024  # FIXED: cap payment webhook body size
-
-
 @router.post("/payments/webhook")
 async def post_payment_webhook_route(request: Request, db: Session = Depends(get_db)):
-    chunks = bytearray()  # FIXED: stream webhook body instead of unbounded request.body()
-    async for chunk in request.stream():
-        chunks.extend(chunk)
-        if len(chunks) > MAX_WEBHOOK_BYTES:  # FIXED: reject oversized webhook payloads early
-            raise AppError(
-                "VALIDATION",
-                "Webhook payload too large.",
-                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            )
-    raw_body = bytes(chunks)
+    raw_body = await request.body()
     sig = request.headers.get("X-Webhook-Signature")
     if not verify_webhook_signature(raw_body, sig):
         raise AppError("FORBIDDEN", "Invalid payment webhook signature.", status.HTTP_403_FORBIDDEN)

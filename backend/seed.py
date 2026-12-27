@@ -1014,17 +1014,21 @@ def seed_database(db: Session) -> None:
     # Meera Joshi (instructor 1) today's slots
     add_lesson(0, 7, 45, "done", 1, 1, 3)
     add_lesson(0, 8, 45, "done", 2, 1, 3)
+    add_lesson(0, 9, 45, "done", 5, 2, 2)
+    add_lesson(0, 10, 45, "booked", 6, 5, 5)
+    add_lesson(0, 16, 45, "booked", 9, 6, 6)
     add_lesson(0, 17, 45, "booked", 3, 1, 3)
     add_lesson(0, 18, 45, "booked", 4, 1, 3)
+    add_lesson(0, 19, 30, "booked", 12, 10, 14)
 
     # Spread 2 weeks of lessons across the remaining learners/instructors
     hours_pool = [6, 7, 8, 9, 10, 16, 17, 18, 19]
     for day_off in range(-7, 8):
-        for slot_i in range(4):
-            l_idx = ((day_off + 7) * 4 + slot_i) % 36 + 1
+        for slot_i in range(7):
+            l_idx = ((day_off + 7) * 7 + slot_i) % 36 + 1
             if l_idx in (7, 8) or l_idx % 11 == 0:
                 continue
-            i_idx = (slot_i + day_off + 7) % 10 + 1
+            i_idx = (slot_i * 2 + day_off + 7) % 10 + 1
             inst = instructors[i_idx - 1]
             v_id = inst.default_vehicle_id
             v_idx = next((idx + 1 for idx, v in enumerate(vehicles) if v.id == v_id), 1)
@@ -1033,7 +1037,7 @@ def seed_database(db: Session) -> None:
             hr = hours_pool[(day_off + 7 + slot_i) % len(hours_pool)]
             status = "booked"
             if day_off < 0:
-                status = "no_show" if (slot_i == 3 and day_off % 3 == 0) else "done"
+                status = "no_show" if (slot_i == 5 and day_off % 3 == 0) else "done"
             add_lesson(day_off, hr, 30 if v_idx > 12 else 45, status, l_idx, i_idx, v_idx)
 
     db.flush()
@@ -1075,6 +1079,42 @@ def seed_database(db: Session) -> None:
             status="unpaid",
         )
     )
+    db.add(
+        Fine(
+            vehicle_id=vehicles[3].id,
+            offence_at=_ist_dt(today_ist - timedelta(days=6), 10, 15),
+            amount=Decimal("1000.00"),
+            reason="Signal jump at University Circle (BBPS ref: MH12CH20260019)",
+            lesson_id=None,
+            instructor_id=None,
+            status="paid",
+        )
+    )
+    db.add(
+        Fine(
+            vehicle_id=vehicles[12].id,
+            offence_at=_ist_dt(today_ist - timedelta(days=2), 17, 20),
+            amount=Decimal("500.00"),
+            reason="Pillion helmet check near Fergusson College Gate",
+            lesson_id=None,
+            instructor_id=None,
+            status="unpaid",
+        )
+    )
+
+    # Seed skill ratings for several learners so readiness & radar charts look rich
+    for target_lrn_idx, base_score in [(0, 4), (1, 3), (2, 4), (3, 5), (4, 3), (5, 4)]:
+        lrn_obj = learners[target_lrn_idx]
+        lrn_done = db.scalar(
+            select(Lesson)
+            .where(Lesson.learner_id == lrn_obj.id, Lesson.status == "done")
+            .order_by(Lesson.start_at.desc())
+            .limit(1)
+        )
+        if lrn_done:
+            for s_idx, sk in enumerate(car_skills):
+                sc = max(2, min(5, base_score + (1 if s_idx % 2 == 0 else 0)))
+                db.add(LessonRating(lesson_id=lrn_done.id, skill_id=sk.id, score=sc, note=""))
 
     # Asha's past practice test attempt
     db.add(
@@ -1190,6 +1230,96 @@ def seed_database(db: Session) -> None:
             True,
             "lost",
             today_ist - timedelta(days=5),
+        ),
+        (
+            "FG-2026-107",
+            "Tanmay Kulkarni",
+            "9823001107",
+            "car_learner",
+            "car",
+            True,
+            True,
+            "morning",
+            "Aundh, Pune",
+            "Parihar Chowk",
+            False,
+            "new",
+            today_ist,
+        ),
+        (
+            "FG-2026-108",
+            "Shraddha Bhosale",
+            "9823001108",
+            "car_licence",
+            "car",
+            False,
+            True,
+            "morning",
+            "Karve Nagar, Pune",
+            "Alankar Police Chowky",
+            True,
+            "contacted",
+            today_ist + timedelta(days=1),
+        ),
+        (
+            "FG-2026-109",
+            "Pratik Deshmukh",
+            "9823001109",
+            "car_learner",
+            "car",
+            True,
+            True,
+            "evening",
+            "Wakad, Pune",
+            "Bhumkar Chowk",
+            False,
+            "trial_booked",
+            today_ist,
+        ),
+        (
+            "FG-2026-110",
+            "Gauri Chitale",
+            "9823001110",
+            "two_wheeler",
+            "scooter",
+            True,
+            True,
+            "morning",
+            "Shivajinagar, Pune",
+            "Deccan Gymkhana",
+            True,
+            "trial_done",
+            today_ist,
+        ),
+        (
+            "FG-2026-111",
+            "Omkar Sawant",
+            "9823001111",
+            "car_licence",
+            "car",
+            True,
+            False,
+            "evening",
+            "Hadapsar, Pune",
+            "Magarpatta Main Gate",
+            False,
+            "enrolled",
+            today_ist - timedelta(days=3),
+        ),
+        (
+            "FG-2026-112",
+            "Meenal Gokhale",
+            "9823001112",
+            "refresher",
+            "car",
+            True,
+            False,
+            "morning",
+            "Pashan, Pune",
+            "NCL Gate",
+            True,
+            "lost",
+            today_ist - timedelta(days=6),
         ),
     ]
     for (

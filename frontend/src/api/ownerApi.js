@@ -8,16 +8,13 @@ import {
 } from '../mocks/ownerMock';
 
 export function fetchOwnerDashboard(period = 'month') {
-  const safePeriod = encodeURIComponent(period); // FIXED: encode query param
-  return apiRequest(`/dashboard?period=${safePeriod}`, { method: 'GET' }, () =>
+  return apiRequest(`/dashboard?period=${period}`, { method: 'GET' }, () =>
     mockGetOwnerDashboard({ range: period }),
   );
 }
 
 export function getDashboardExportUrl(format, period = 'month') {
-  const safeFormat = encodeURIComponent(format); // FIXED: encode query param
-  const safePeriod = encodeURIComponent(period); // FIXED: encode query param
-  return buildApiUrl(`/dashboard/export?format=${safeFormat}&period=${safePeriod}`);
+  return buildApiUrl(`/dashboard/export?format=${format}&period=${period}`);
 }
 
 export function fetchOwnerSettings() {

@@ -52,14 +52,6 @@ export default function LearnerProfilePage() {
     }
   }, [profileQuery.data]);
 
-  useEffect(() => {
-    return () => {
-      if (previewDoc?.url) {
-        URL.revokeObjectURL(previewDoc.url); // FIXED: revoke object URL to avoid memory leak
-      }
-    };
-  }, [previewDoc]);
-
   const updateMutation = useMutation({
     mutationFn: (payload) => updateLearnerProfile(payload),
     onSuccess: () => {
@@ -144,13 +136,11 @@ export default function LearnerProfilePage() {
             >
               <InputField
                 label="Pick-up address"
-                maxLength={300} // FIXED: match backend LearnerPatch.address max_length=300
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
               />
               <InputField
                 label="Landmark"
-                maxLength={200} // FIXED: match backend LearnerPatch.landmark max_length=200
                 value={landmark}
                 onChange={(e) => setLandmark(e.target.value)}
               />

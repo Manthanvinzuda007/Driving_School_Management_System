@@ -1,8 +1,7 @@
-from datetime import date, datetime, time  # FIXED: validate date_key as date type
+from datetime import datetime, time
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError  # FIXED: catch duplicate vehicle code/registration errors
 from sqlalchemy.orm import Session
 
 from app.core.config import IST
@@ -15,6 +14,7 @@ from app.modules.fleet.schemas import (
     AbsenceCreate,
     BreakdownCreate,
     FineCreateIn,
+    FinePayIn,
     RescueApplyIn,
     RescuePreviewIn,
     VehicleCreate,
@@ -26,6 +26,7 @@ from app.modules.fleet.service import (
     apply_rescue,
     list_fines,
     list_vehicles_health,
+    pay_fine,
     preview_rescue,
     record_fine,
     report_absence,
@@ -109,13 +110,7 @@ def post_vehicle(payload: VehicleCreate, db: Session = Depends(get_db)):
         status="active",
     )
     db.add(veh)
-    try:
-        db.commit()
-    except IntegrityError as exc:  # FIXED: return 409 instead of 500 on duplicate vehicle code/registration
-        db.rollback()
-        raise AppError(
-            "CONFLICT", "Vehicle code or registration already exists.", status.HTTP_409_CONFLICT
-        ) from exc
+    db.commit()
     db.refresh(veh)
     return ok_response(
         {"vehicle": {"id": veh.id, "code": veh.code, "status": veh.status}}, status_code=201
@@ -162,26 +157,19 @@ def get_fines_route(db: Session = Depends(get_db)):
 def get_fines_trace_route(
     vehicle_id: int = Query(...),
     offence_at: datetime | None = Query(default=None),
-    date_key: date | None = Query(default=None),  # FIXED: validate date_key format (returns 422 instead of 500)
-    hour: int | None = Query(default=None, ge=0, le=23),  # FIXED: bound hour to 0-23
+    date_key: str | None = Query(default=None),
+    hour: int | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     if offence_at is not None:
         target_dt = offence_at
-    elif date_key is not None and hour is not None:
-        target_dt = datetime.combine(date_key, time(hour, 15), tzinfo=IST)  # FIXED: use validated date and hour directly
+    elif date_key and hour is not None:
+        d = datetime.fromisoformat(date_key).date()
+        target_dt = datetime.combine(d, time(int(hour), 15), tzinfo=IST)
     else:
         raise AppError(
             "VALIDATION",
             "Provide offence_at or date_key + hour.",
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
-        )
-    local_date = target_dt.astimezone(IST).date()  # FIXED: reject 0001-01-01 or future dates on trace endpoint
-    today_ist = datetime.now(IST).date()
-    if local_date < date(2000, 1, 1) or local_date > today_ist:
-        raise AppError(
-            "VALIDATION",
-            "Offence date must be between 2000-01-01 and today (IST).",
             status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
     return ok_response(trace_fine_driver(db, vehicle_id, target_dt))
@@ -190,3 +178,8 @@ def get_fines_trace_route(
 @router.post("/fines", dependencies=[Depends(require_roles("office", "owner"))])
 def post_fine_route(payload: FineCreateIn, db: Session = Depends(get_db)):
     return ok_response(record_fine(db, payload))
+
+
+@router.post("/fines/{fine_id}/pay", dependencies=[Depends(require_roles("office", "owner"))])
+def post_pay_fine_route(fine_id: int, payload: FinePayIn, db: Session = Depends(get_db)):
+    return ok_response(pay_fine(db, fine_id, payload))

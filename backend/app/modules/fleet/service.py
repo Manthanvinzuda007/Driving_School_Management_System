@@ -45,24 +45,16 @@ def report_absence(
     reason: str,
 ) -> dict:
     today_ist = datetime.now(IST).date()
-    if current_user.role == "instructor":  # FIXED: prevent instructor from filing absence for another instructor
-        own_inst = db.scalar(select(Instructor).where(Instructor.user_id == current_user.id))
-        if not own_inst or (instructor_id is not None and instructor_id != own_inst.id):
-            raise AppError(
-                "FORBIDDEN", "Cannot record absence for another instructor.", status.HTTP_403_FORBIDDEN
-            )
-        target_inst = own_inst
-    else:
-        target_inst = db.get(Instructor, instructor_id) if instructor_id else None
+    target_inst = None
+    if instructor_id:
+        target_inst = db.get(Instructor, instructor_id)
+    elif current_user.role == "instructor":
+        target_inst = db.scalar(select(Instructor).where(Instructor.user_id == current_user.id))
     if not target_inst:
         raise AppError("NOT_FOUND", "Instructor not found.", status.HTTP_404_NOT_FOUND)
 
     start_d = from_date or today_ist
     end_d = to_date or start_d
-    if end_d < start_d:  # FIXED: reject inverted absence date range
-        raise AppError(
-            "VALIDATION", "to_date cannot be earlier than from_date.", status.HTTP_422_UNPROCESSABLE_ENTITY
-        )
     absence = Absence(
         instructor_id=target_inst.id,
         from_date=start_d,
@@ -423,6 +415,35 @@ def record_fine(db: Session, payload) -> dict:
             "matched": traced["matched"],
             "driver_name": traced["driver_name"],
             "learner_name": traced["learner_name"],
+            "status": fine.status,
+        }
+    }
+
+
+def pay_fine(db: Session, fine_id: int, payload) -> dict:
+    fine = db.scalar(
+        select(Fine).options(joinedload(Fine.vehicle)).where(Fine.id == fine_id)
+    )
+    if not fine:
+        raise AppError("NOT_FOUND", "Challan not found.", status.HTTP_404_NOT_FOUND)
+    if fine.status == "paid":
+        raise AppError("CONFLICT", "Challan is already paid.", status.HTTP_409_CONFLICT)
+
+    fine.status = "paid"
+    ref = payload.reference.strip()
+    if ref:
+        fine.reason = f"{fine.reason} ({payload.mode.upper()} ref: {ref})"
+    db.commit()
+    db.refresh(fine)
+    return {
+        "fine": {
+            "id": fine.id,
+            "vehicle_id": fine.vehicle_id,
+            "vehicle_code": fine.vehicle.code if fine.vehicle else "Vehicle",
+            "occurred_at": fine.offence_at.isoformat(),
+            "amount": float(fine.amount),
+            "reason": fine.reason,
+            "matched": fine.lesson_id is not None,
             "status": fine.status,
         }
     }

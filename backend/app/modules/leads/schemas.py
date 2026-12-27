@@ -9,7 +9,7 @@ from app.modules.learners.models import PreferredTime
 
 
 class EnquiryCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)  # FIXED: reject whitespace-only strings before min_length check
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=2, max_length=60)
     mobile: str
@@ -37,7 +37,7 @@ class EnquiryCreate(BaseModel):
 
 
 class ContactCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)  # FIXED: reject whitespace-only strings before min_length check
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=2, max_length=60)
     mobile: str
@@ -51,7 +51,7 @@ class ContactCreate(BaseModel):
 
 
 class LeadCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)  # FIXED: reject whitespace-only strings before min_length check
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=2, max_length=60)
     mobile: str
@@ -72,13 +72,13 @@ class LeadCreate(BaseModel):
 
 
 class LeadPatch(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)  # FIXED: strip whitespace and remove untyped patch dict
+    model_config = ConfigDict(extra="forbid")
 
     id: int | None = None
     stage: LeadStage | None = None
     follow_up_on: date | None = None
     landmark: str | None = Field(default=None, max_length=200)
-    # FIXED: removed untyped `patch: dict | None = None` that bypassed Pydantic validation
+    patch: dict | None = None
 
 
 class LeadOut(BaseModel):

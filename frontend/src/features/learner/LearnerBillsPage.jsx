@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { isMockMode } from '../../api/client';
-import { fetchLearnerBilling, getInvoicePdfUrl } from '../../api/learnerApi';
+import { downloadApiFile, isMockMode } from '../../api/client';
+import { fetchLearnerBilling } from '../../api/learnerApi';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { EmptyState } from '../../components/EmptyState';
@@ -17,18 +18,30 @@ export default function LearnerBillsPage() {
   const { user } = useAuth();
   const learnerId = user?.learner_id ?? 7;
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const billingQuery = useQuery({
     queryKey: ['learner', 'billing', learnerId],
     queryFn: () => fetchLearnerBilling(learnerId),
   });
 
-  const handleDownloadPdf = (invoice) => {
+  const handleDownloadPdf = async (invoice) => {
     if (isMockMode()) {
       showToast('Available after backend is connected.', 'info');
       return;
     }
-    window.open(getInvoicePdfUrl(invoice.id), '_blank', 'noopener');
+    setDownloadingId(invoice.id);
+    try {
+      await downloadApiFile(
+        `/invoices/${invoice.id}/pdf`,
+        `${String(invoice.number || invoice.id).replace(/\//g, '_')}.pdf`,
+      );
+      showToast(`Downloaded ${invoice.number} PDF.`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Could not download invoice PDF.', 'error');
+    } finally {
+      setDownloadingId(null);
+    }
   };
 
   return (
@@ -106,9 +119,10 @@ export default function LearnerBillsPage() {
                         variant="secondary"
                         size="sm"
                         icon="download"
+                        loading={downloadingId === inv.id}
                         onClick={() => handleDownloadPdf(inv)}
                       >
-                        PDF
+                        Export PDF
                       </Button>
                     </div>
                   </div>

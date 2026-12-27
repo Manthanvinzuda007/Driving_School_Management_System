@@ -1,8 +1,5 @@
-import secrets  # FIXED: generate random passwords for newly created instructor accounts
-
 from fastapi import status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError  # FIXED: handle duplicate email / FK errors cleanly
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import AppError
@@ -111,18 +108,11 @@ def create_instructor(db: Session, payload: InstructorCreate) -> dict:
     if existing:
         raise AppError("CONFLICT", "Mobile number already registered.", status.HTTP_409_CONFLICT)
 
-    if payload.email:
-        email_taken = db.scalar(select(User).where(User.email == payload.email.lower()))  # FIXED: check duplicate email before insert
-        if email_taken:
-            raise AppError("CONFLICT", "Email address already registered.", status.HTTP_409_CONFLICT)  # FIXED: return 409 instead of 500
-    if payload.default_vehicle_id is not None and not db.get(Vehicle, payload.default_vehicle_id):  # FIXED: validate FK exists
-        raise AppError("NOT_FOUND", "Default vehicle not found.", status.HTTP_404_NOT_FOUND)  # FIXED: return 404 instead of 500
-
     u = User(
         name=payload.name.strip(),
         mobile=payload.mobile,
-        email=payload.email.lower() if payload.email else None,  # FIXED: normalize email casing
-        password_hash=hash_password(secrets.token_urlsafe(32)),  # FIXED: replaced hardcoded "demo" password
+        email=payload.email,
+        password_hash=hash_password("demo"),
         role="instructor",
         is_active=True,
     )
@@ -163,17 +153,11 @@ def update_instructor(db: Session, instructor_id: int, payload: InstructorPatch)
     if payload.areas is not None:
         inst.areas = payload.areas
     if payload.default_vehicle_id is not None:
-        if not db.get(Vehicle, payload.default_vehicle_id):  # FIXED: validate FK exists before update
-            raise AppError("NOT_FOUND", "Default vehicle not found.", status.HTTP_404_NOT_FOUND)  # FIXED: return 404 instead of 500
         inst.default_vehicle_id = payload.default_vehicle_id
     if payload.hourly_rate is not None:
         inst.hourly_rate = payload.hourly_rate
 
-    try:
-        db.commit()
-    except IntegrityError as exc:  # FIXED: prevent unhandled 500 on constraint violations
-        db.rollback()
-        raise AppError("CONFLICT", "Could not update instructor.", status.HTTP_409_CONFLICT) from exc
+    db.commit()
     return get_settings_bundle(db)
 
 

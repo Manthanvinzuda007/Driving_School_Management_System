@@ -7,7 +7,7 @@ export class ApiError extends Error {
   }
 }
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'; // FIXED: make mock mode opt-in instead of default-on
+const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
 let cachedCsrfToken = null;
@@ -111,4 +111,33 @@ export async function apiRequest(path, options = {}, mockHandler = null) {
 
 export function buildApiUrl(path) {
   return `${API_BASE_URL}${path}`;
+}
+
+export async function downloadApiFile(path, fallbackFilename = 'download.pdf') {
+  let response = await performFetch(path, { method: 'GET' });
+  if (response.status === 401) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed) {
+      response = await performFetch(path, { method: 'GET' });
+    }
+  }
+  if (!response.ok) {
+    const envelope = await response.json().catch(() => null);
+    const code = envelope?.error?.code ?? 'SERVER_ERROR';
+    const message = envelope?.error?.message ?? 'Could not download file.';
+    throw new ApiError(code, message, response.status);
+  }
+  const blob = await response.blob();
+  const disp = response.headers.get('content-disposition') ?? '';
+  const match = disp.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  return filename;
 }

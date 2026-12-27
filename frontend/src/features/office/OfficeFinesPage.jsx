@@ -1,14 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  fetchFines,
-  isValidFineDateKey, // FIXED: validate offence date before trace/save
-  isValidFineHour, // FIXED: validate offence hour before trace/save
-  recordFine,
-  traceFineDriver,
-} from '../../api/officeApi';
+import { fetchFines, payFine, recordFine, traceFineDriver } from '../../api/officeApi';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { ConfirmSheet } from '../../components/ConfirmSheet';
 import { ErrorState } from '../../components/ErrorState';
 import { InputField } from '../../components/InputField';
 import { SelectField } from '../../components/SelectField';
@@ -34,24 +29,10 @@ export default function OfficeFinesPage() {
   const [hour, setHour] = useState('7');
   const [amount, setAmount] = useState('500');
   const [reason, setReason] = useState('');
-  const [dateError, setDateError] = useState(''); // FIXED: inline error message for invalid date/time
   const [traceResult, setTraceResult] = useState(null);
-  const todayKey = toIstDateKey(); // FIXED: reuse today IST date for max attribute and validation
-
-  const validateDateAndTime = () => { // FIXED: reject empty, 00/00/0000, impossible, or future dates
-    if (!isValidFineDateKey(dateKey)) {
-      const msg = 'Enter a valid offence date between 2000-01-01 and today.';
-      setDateError(msg);
-      showToast(msg, 'error');
-      return false;
-    }
-    if (!isValidFineHour(hour)) {
-      showToast('Select a valid hour (IST).', 'error');
-      return false;
-    }
-    setDateError('');
-    return true;
-  };
+  const [payTarget, setPayTarget] = useState(null);
+  const [payMode, setPayMode] = useState('bbps');
+  const [payRef, setPayRef] = useState('');
 
   const finesQuery = useQuery({
     queryKey: ['office', 'fines'],
@@ -81,6 +62,17 @@ export default function OfficeFinesPage() {
     onError: (err) => showToast(err.message || 'Could not record fine.', 'error'),
   });
 
+  const payMutation = useMutation({
+    mutationFn: () => payFine({ fineId: payTarget.id, mode: payMode, reference: payRef }),
+    onSuccess: () => {
+      setPayTarget(null);
+      setPayRef('');
+      queryClient.invalidateQueries({ queryKey: ['office', 'fines'] });
+      showToast('Challan payment recorded.', 'success');
+    },
+    onError: (err) => showToast(err.message || 'Could not pay challan.', 'error'),
+  });
+
   const vehicles = finesQuery.data?.vehicles ?? [];
   const fines = finesQuery.data?.fines ?? [];
 
@@ -95,9 +87,6 @@ export default function OfficeFinesPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!validateDateAndTime()) { // FIXED: block submit on invalid date/time
-                return;
-              }
               saveMutation.mutate();
             }}
             className="grid grid-cols-1 gap-4 md:grid-cols-3"
@@ -115,15 +104,8 @@ export default function OfficeFinesPage() {
             <InputField
               label="Offence date"
               type="date"
-              min="2000-01-01" // FIXED: prevent 0000/0001 placeholder dates
-              max={todayKey} // FIXED: prevent future offence dates
-              required // FIXED: disallow blank/incomplete date input
-              error={dateError} // FIXED: display inline validation error
               value={dateKey}
-              onChange={(e) => {
-                setDateKey(e.target.value);
-                setDateError(''); // FIXED: clear error as user edits
-              }}
+              onChange={(e) => setDateKey(e.target.value)}
             />
             <SelectField
               label="Hour (IST)"
@@ -138,15 +120,12 @@ export default function OfficeFinesPage() {
               label="Fine amount (₹)"
               type="number"
               min="1"
-              max="99999999.99" // FIXED: match backend FineCreateIn.amount bound
-              step="0.01" // FIXED: allow at most 2 decimal places
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               required
             />
             <InputField
               label="Reason / junction"
-              maxLength={300} // FIXED: match backend FineCreateIn.reason max_length=300
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Stop-line violation at Nal Stop"
@@ -154,15 +133,9 @@ export default function OfficeFinesPage() {
             />
             <div className="flex flex-wrap gap-2 md:col-span-3">
               <Button
-                type="button" // FIXED: ensure button does not trigger form submit
                 variant="secondary"
                 loading={traceMutation.isPending}
-                onClick={() => {
-                  if (!validateDateAndTime()) { // FIXED: validate date/time before Find driver call
-                    return;
-                  }
-                  traceMutation.mutate();
-                }}
+                onClick={() => traceMutation.mutate()}
               >
                 Find driver
               </Button>
@@ -206,47 +179,100 @@ export default function OfficeFinesPage() {
                     <th className="py-2.5 pr-4">Driver / Learner</th>
                     <th className="py-2.5 pr-4">Reason</th>
                     <th className="py-2.5 pr-4 text-right">Amount</th>
-                    <th className="py-2.5 text-right">Status</th>
+                    <th className="py-2.5 pr-4 text-right">Driver match</th>
+                    <th className="py-2.5 text-right">Challan</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {fines.map((fine) => (
-                    <tr
-                      key={fine.id}
-                      className="border-b border-[var(--color-border)] last:border-b-0"
-                    >
-                      <td className="fg-tabular py-3 pr-4 font-semibold text-[var(--color-navy)]">
-                        {fine.vehicle_code} · {formatDate(fine.occurred_at)}{' '}
-                        {formatTime(fine.occurred_at)}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <span className="font-medium text-[var(--color-navy)]">
-                          {fine.driver_name}
-                        </span>
-                        {fine.learner_name ? (
-                          <span className="block text-[13px] text-[var(--color-muted)]">
-                            Learner: {fine.learner_name}
+                  {fines.map((fine) => {
+                    const isPaid = fine.status === 'paid' || fine.paid;
+                    return (
+                      <tr
+                        key={fine.id}
+                        className="border-b border-[var(--color-border)] last:border-b-0"
+                      >
+                        <td className="fg-tabular py-3 pr-4 font-semibold text-[var(--color-navy)]">
+                          {fine.vehicle_code} · {formatDate(fine.occurred_at)}{' '}
+                          {formatTime(fine.occurred_at)}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <span className="font-medium text-[var(--color-navy)]">
+                            {fine.driver_name}
                           </span>
-                        ) : null}
-                      </td>
-                      <td className="py-3 pr-4">{fine.reason}</td>
-                      <td className="fg-tabular py-3 pr-4 text-right font-bold text-[var(--color-navy)]">
-                        {formatCurrency(fine.amount)}
-                      </td>
-                      <td className="py-3 text-right">
-                        <StatusChip
-                          status={fine.matched ? 'done' : 'late_cancel'}
-                          label={fine.matched ? 'Matched' : 'Unmatched'}
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                          {fine.learner_name ? (
+                            <span className="block text-[13px] text-[var(--color-muted)]">
+                              Learner: {fine.learner_name}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-3 pr-4">{fine.reason}</td>
+                        <td className="fg-tabular py-3 pr-4 text-right font-bold text-[var(--color-navy)]">
+                          {formatCurrency(fine.amount)}
+                        </td>
+                        <td className="py-3 pr-4 text-right">
+                          <StatusChip
+                            status={fine.matched ? 'done' : 'late_cancel'}
+                            label={fine.matched ? 'Matched' : 'Unmatched'}
+                          />
+                        </td>
+                        <td className="py-3 text-right">
+                          {isPaid ? (
+                            <StatusChip status="paid" label="Paid" />
+                          ) : (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setPayTarget(fine);
+                                setPayMode('bbps');
+                                setPayRef('');
+                              }}
+                            >
+                              Pay challan
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </Card>
         )}
       </div>
+
+      <ConfirmSheet
+        open={Boolean(payTarget)}
+        title={`Pay challan · ${payTarget?.vehicle_code ?? ''}`}
+        message={
+          payTarget ? `${payTarget.reason} · Amount: ${formatCurrency(payTarget.amount)}` : ''
+        }
+        confirmLabel="Confirm payment"
+        loading={payMutation.isPending}
+        onClose={() => setPayTarget(null)}
+        onConfirm={() => payMutation.mutate()}
+      >
+        <div className="flex flex-col gap-3">
+          <SelectField
+            label="Payment rail"
+            value={payMode}
+            onChange={(e) => setPayMode(e.target.value)}
+            options={[
+              { value: 'bbps', label: 'BBPS / Parivahan e-Challan' },
+              { value: 'upi', label: 'UPI' },
+              { value: 'card', label: 'Card' },
+              { value: 'cash', label: 'Cash' },
+            ]}
+          />
+          <InputField
+            label="Challan / receipt reference"
+            value={payRef}
+            onChange={(e) => setPayRef(e.target.value)}
+            placeholder="e.g. MH12CH20260042 or UPI UTR"
+          />
+        </div>
+      </ConfirmSheet>
       <Toast message={toast?.message} tone={toast?.tone} onDismiss={dismissToast} />
     </StaffLayout>
   );

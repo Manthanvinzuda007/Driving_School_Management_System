@@ -254,17 +254,12 @@ export default function OfficeEnquiriesPage() {
         >
           <InputField
             label="Full name"
-            minLength={2} // FIXED: match backend LeadCreate.name min_length=2
-            maxLength={60} // FIXED: match backend LeadCreate.name max_length=60
             value={newLead.name}
             onChange={(e) => setNewLead((p) => ({ ...p, name: e.target.value }))}
             required
           />
           <InputField
             label="Mobile (10 digits)"
-            type="tel" // FIXED: mobile input semantics
-            maxLength={10} // FIXED: cap mobile length
-            pattern="[6-9][0-9]{9}" // FIXED: match backend Indian mobile validation
             value={newLead.mobile}
             onChange={(e) => setNewLead((p) => ({ ...p, mobile: e.target.value }))}
             required
@@ -286,7 +281,6 @@ export default function OfficeEnquiriesPage() {
           />
           <InputField
             label="Address / Area"
-            maxLength={300} // FIXED: match backend LeadCreate.address max_length=300
             value={newLead.address}
             onChange={(e) => setNewLead((p) => ({ ...p, address: e.target.value }))}
           />

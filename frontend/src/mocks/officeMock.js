@@ -511,6 +511,22 @@ export async function mockRecordFine(payload) {
   return { ok: true, data: { fine } };
 }
 
+export async function mockPayFine({ fineId, mode, reference }) {
+  await delay(160);
+  const db = loadDb();
+  const fine = db.fines.find((f) => f.id === Number(fineId));
+  if (!fine) {
+    return { ok: false, error: { code: 'NOT_FOUND', message: 'Challan not found.' } };
+  }
+  fine.status = 'paid';
+  fine.paid = true;
+  if (reference) {
+    fine.reason = `${fine.reason} (${mode.toUpperCase()}: ${reference})`;
+  }
+  saveDb(db);
+  return { ok: true, data: { fine } };
+}
+
 export async function mockGetDuesAndPayments() {
   await delay(120);
   const db = loadDb();

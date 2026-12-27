@@ -1,4 +1,4 @@
-import { ApiError, apiRequest, isMockMode } from './client'; // FIXED: throw ApiError on invalid date/time input
+import { apiRequest, isMockMode } from './client';
 import { toIstDateKey } from '../utils/format';
 import {
   mockAddVehicleLog,
@@ -17,6 +17,7 @@ import {
   mockGetTimetable,
   mockMoveTimetableLesson,
   mockPreviewRescue,
+  mockPayFine,
   mockRecordFine,
   mockRecordPayment,
   mockTraceFineDriver,
@@ -193,47 +194,11 @@ export function fetchFines() {
   return apiRequest('/fines', { method: 'GET' }, () => mockGetFines());
 }
 
-const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/; // FIXED: strict YYYY-MM-DD format check
-const MIN_FINE_YEAR = 2000; // FIXED: reject unrealistically old years like 0000 or 0001
-
-export function isValidFineDateKey(dateKey) { // FIXED: reject 00/00/0000, 0000-00-00, 2026-02-31, and future dates
-  if (typeof dateKey !== 'string' || !DATE_KEY_RE.test(dateKey)) {
-    return false;
-  }
-  const [y, m, d] = dateKey.split('-').map(Number);
-  if (y < MIN_FINE_YEAR || m < 1 || m > 12 || d < 1 || d > 31) {
-    return false;
-  }
-  // Verify the calendar date doesn't roll over (e.g. Feb 30 -> Mar 2)
-  const parsed = new Date(Date.UTC(y, m - 1, d));
-  const realDate =
-    parsed.getUTCFullYear() === y &&
-    parsed.getUTCMonth() === m - 1 &&
-    parsed.getUTCDate() === d;
-  if (!realDate) {
-    return false;
-  }
-  return dateKey <= toIstDateKey(); // FIXED: disallow future offence dates
-}
-
-export function isValidFineHour(hour) { // FIXED: validate hour integer within operating hours
-  const num = Number(hour);
-  return Number.isInteger(num) && num >= 0 && num <= 23;
-}
-
 export function traceFineDriver(params) {
-  if (!isValidFineDateKey(params.date_key)) { // FIXED: block invalid dates before request
-    return Promise.reject(
-      new ApiError('VALIDATION', 'Enter a valid offence date (YYYY-MM-DD, not in the future).', 422),
-    );
-  }
-  if (!isValidFineHour(params.hour)) { // FIXED: block invalid hours before request
-    return Promise.reject(new ApiError('VALIDATION', 'Select a valid hour between 0 and 23.', 422));
-  }
   const qs = new URLSearchParams({
     vehicle_id: String(params.vehicle_id),
     date_key: params.date_key,
-    hour: String(Number(params.hour)),
+    hour: String(params.hour),
   });
   return apiRequest(`/fines/trace?${qs.toString()}`, { method: 'GET' }, () =>
     mockTraceFineDriver(params),
@@ -241,13 +206,6 @@ export function traceFineDriver(params) {
 }
 
 export function recordFine(payload) {
-  const occurred = typeof payload.occurred_at === 'string' ? payload.occurred_at : '';
-  const datePart = occurred.slice(0, 10);
-  if (!isValidFineDateKey(datePart) || Number.isNaN(new Date(occurred).getTime())) { // FIXED: validate date and ISO timestamp before saving
-    return Promise.reject(
-      new ApiError('VALIDATION', 'Enter a valid offence date and time (not in the future).', 422),
-    );
-  }
   return apiRequest(
     '/fines',
     {
@@ -260,6 +218,17 @@ export function recordFine(payload) {
       }),
     },
     () => mockRecordFine(payload),
+  );
+}
+
+export function payFine({ fineId, mode = 'bbps', reference = '' }) {
+  return apiRequest(
+    `/fines/${fineId}/pay`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ mode, reference }),
+    },
+    () => mockPayFine({ fineId, mode, reference }),
   );
 }
 
